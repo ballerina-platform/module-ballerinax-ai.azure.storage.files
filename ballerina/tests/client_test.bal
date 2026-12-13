@@ -46,6 +46,52 @@ isolated function testNewFileClientWithAccessKey() returns error? {
     files:FileClient _ = check newFileClient(config);
 }
 
+@test:Config {}
+isolated function testNewFileClientAcceptsSasWithLeadingQuestionMark() returns error? {
+    files:ConnectionConfig config = {
+        accountName: "contosostorage",
+        accessKeyOrSAS: "?sv=2022-11-02&ss=f&srt=co&sp=rl&sig=abc",
+        authorizationMethod: files:SAS
+    };
+    files:FileClient _ = check newFileClient(config);
+}
+
+@test:Config {}
+isolated function testNewFileClientRejectsInvalidAccountName() {
+    // The SAS in the account-name field: the error must not repeat the value.
+    files:ConnectionConfig config = {
+        accountName: "sv=2022-11-02&ss=f&srt=co&sp=rl&sig=abc",
+        accessKeyOrSAS: "contosostorage",
+        authorizationMethod: files:SAS
+    };
+    files:FileClient|error result = newFileClient(config);
+    if result !is error {
+        test:assertFail("An invalid account name is rejected");
+    }
+    test:assertTrue(result.message().includes("'accountName' is not a valid"), result.message());
+    test:assertFalse(result.message().includes("sig=abc"), result.message());
+}
+
+// ---- isValidAccountName / stripLeadingQuestionMark ----------------------------
+
+@test:Config {}
+isolated function testIsValidAccountName() {
+    foreach string name in ["abc", "contosostorage", "storage2026", "abcdefghijklmnopqrstuvwx"] {
+        test:assertTrue(isValidAccountName(name), name);
+    }
+    foreach string name in ["", "ab", "abcdefghijklmnopqrstuvwxy", "Contoso", "contoso-storage",
+            "contoso.storage", " contoso", "?sv=2022-11-02&sig=abc"] {
+        test:assertFalse(isValidAccountName(name), name);
+    }
+}
+
+@test:Config {}
+isolated function testStripLeadingQuestionMark() {
+    test:assertEquals(stripLeadingQuestionMark("?sv=2022-11-02&sig=abc"), "sv=2022-11-02&sig=abc");
+    test:assertEquals(stripLeadingQuestionMark("sv=2022-11-02&sig=abc"), "sv=2022-11-02&sig=abc");
+    test:assertEquals(stripLeadingQuestionMark(""), "");
+}
+
 // ---- isNotFoundError ---------------------------------------------------------
 
 @test:Config {}
