@@ -72,7 +72,34 @@ isolated function testNewFileClientRejectsInvalidAccountName() {
     test:assertFalse(result.message().includes("sig=abc"), result.message());
 }
 
-// ---- isValidAccountName / stripLeadingQuestionMark ----------------------------
+@test:Config {}
+isolated function testNewFileClientAcceptsReadOnlySasConfig() returns error? {
+    // A `configurable` config is always read-only: normalizing its token must not write to it.
+    readonly & files:ConnectionConfig config = {
+        accountName: "contosostorage",
+        accessKeyOrSAS: "?sv=2022-11-02&ss=f&srt=co&sp=rl&sig=abc\n",
+        authorizationMethod: files:SAS
+    };
+    files:FileClient _ = check newFileClient(config);
+    test:assertEquals(config.accessKeyOrSAS, "?sv=2022-11-02&ss=f&srt=co&sp=rl&sig=abc\n");
+}
+
+@test:Config {}
+isolated function testNewFileClientRejectsSasUrl() {
+    files:ConnectionConfig config = {
+        accountName: "contosostorage",
+        accessKeyOrSAS: "https://contosostorage.file.core.windows.net/?sv=2022-11-02&sp=rl&sig=abc",
+        authorizationMethod: files:SAS
+    };
+    files:FileClient|error result = newFileClient(config);
+    if result !is error {
+        test:assertFail("A SAS URL in place of the token is rejected");
+    }
+    test:assertTrue(result.message().includes("looks like a SAS URL"), result.message());
+    test:assertFalse(result.message().includes("sig=abc"), result.message());
+}
+
+// ---- isValidAccountName / normalizeSasToken -----------------------------------
 
 @test:Config {}
 isolated function testIsValidAccountName() {
@@ -86,10 +113,12 @@ isolated function testIsValidAccountName() {
 }
 
 @test:Config {}
-isolated function testStripLeadingQuestionMark() {
-    test:assertEquals(stripLeadingQuestionMark("?sv=2022-11-02&sig=abc"), "sv=2022-11-02&sig=abc");
-    test:assertEquals(stripLeadingQuestionMark("sv=2022-11-02&sig=abc"), "sv=2022-11-02&sig=abc");
-    test:assertEquals(stripLeadingQuestionMark(""), "");
+isolated function testNormalizeSasToken() {
+    test:assertEquals(normalizeSasToken("?sv=2022-11-02&sig=abc"), "sv=2022-11-02&sig=abc");
+    test:assertEquals(normalizeSasToken("sv=2022-11-02&sig=abc"), "sv=2022-11-02&sig=abc");
+    test:assertEquals(normalizeSasToken(" ?sv=2022-11-02&sig=abc\n"), "sv=2022-11-02&sig=abc");
+    test:assertEquals(normalizeSasToken("sv=2022-11-02&sig=abc\r\n"), "sv=2022-11-02&sig=abc");
+    test:assertEquals(normalizeSasToken(""), "");
 }
 
 // ---- isNotFoundError ---------------------------------------------------------

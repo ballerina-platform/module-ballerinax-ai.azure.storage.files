@@ -14,6 +14,13 @@ This file documents all significant changes made to the Ballerina ai.azure.stora
   which bounds the size of a file the loader will convert. A file found in a directory listing
   is skipped with a warning; a file named explicitly in `paths` is reported as an error
 
+### Fixed
+- A SAS token copied from the Azure portal with its leading `?` no longer makes every listing
+  come back empty: the `?` and any surrounding whitespace are removed before the token is used.
+  A SAS URL given in place of the token is rejected with a clear error
+- An `accountName` that is not a valid storage account name, such as the SAS token with the two
+  fields swapped, is rejected at initialization instead of failing later as a connection timeout
+
 ### Changed
 - Moved the file size limit from the per-source `Source.maxFileSizeInBytes` field, which has
   been removed, to the third `TextDataLoader` initialization parameter, where a single value now

@@ -30,9 +30,16 @@ isolated function newFileClient(files:ConnectionConfig config) returns files:Fil
         return error ai:Error("'accountName' is not a valid Azure Storage account name: it must be " +
             "3 to 24 lowercase letters and digits");
     }
-    files:ConnectionConfig connectionConfig = config.clone();
+    if config.authorizationMethod == files:SAS && config.accessKeyOrSAS.includes("://") {
+        // A SAS URL pasted in place of the token would only fail later, as an unclear 403.
+        return error ai:Error("'accessKeyOrSAS' looks like a SAS URL: give only the SAS token, " +
+            "the part after the '?'");
+    }
+    // A spread copy rather than `clone()`, which returns a read-only config (such as a
+    // `configurable`) unchanged, so the assignment below would panic. This copy is always mutable.
+    files:ConnectionConfig connectionConfig = {...config};
     if connectionConfig.authorizationMethod == files:SAS {
-        connectionConfig.accessKeyOrSAS = stripLeadingQuestionMark(connectionConfig.accessKeyOrSAS);
+        connectionConfig.accessKeyOrSAS = normalizeSasToken(connectionConfig.accessKeyOrSAS);
     }
     files:FileClient|error fileClient = new (connectionConfig);
     if fileClient is error {
@@ -50,9 +57,13 @@ isolated function isValidAccountName(string accountName) returns boolean => ACCO
 
 // The connector appends the SAS after its own `?` or `&`, so a token copied with its leading
 // `?` (as the Azure portal shows it) corrupts the query string. Listing calls then come back
-// looking empty, which reads as an empty share rather than a failure.
-isolated function stripLeadingQuestionMark(string sas) returns string =>
-    sas.startsWith("?") ? sas.substring(1) : sas;
+// looking empty, which reads as an empty share rather than a failure. Surrounding whitespace,
+// such as the trailing newline of a value read from a file or an environment variable, would
+// end up in the request the same way, and a SAS never contains whitespace.
+isolated function normalizeSasToken(string sas) returns string {
+    string token = sas.trim();
+    return token.startsWith("?") ? token.substring(1) : token;
+}
 
 // Reports whether a connector error denotes a missing resource (share, directory, or file).
 // The `files` connector maps every HTTP 404 — regardless of the Azure error code
