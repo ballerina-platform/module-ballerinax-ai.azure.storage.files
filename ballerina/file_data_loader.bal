@@ -33,13 +33,7 @@ public isolated class TextDataLoader {
     #
     # + azureConnection - The authentication and service configuration shared by all sources
     # + sources - One or more Azure Files shares to load documents from
-    # + maxFileSizeInBytes - The largest file, in bytes, that will be downloaded and converted;
-    #                        since every file is read fully into memory and Azure Files allows
-    #                        files up to 4 TiB, this bound keeps one oversized file from
-    #                        exhausting the heap. Defaults to 100 MiB. A file found while listing
-    #                        a directory that exceeds this is skipped with a warning, while a
-    #                        file named explicitly in `paths` is rejected with an error instead;
-    #                        either way, at most one byte past the limit is ever read.
+    # + maxFileSizeInBytes - The largest file, in bytes, that will be loaded. Defaults to 100 MiB
     # + return - An `ai:Error` if the loader could not be initialized
     public isolated function init(
             @display {label: "Azure Connection"} files:ConnectionConfig azureConnection,
@@ -49,6 +43,9 @@ public isolated class TextDataLoader {
         if sources.length() == 0 {
             return error ai:Error("At least one source must be provided to the Azure Files data loader");
         }
+        // Every file is read fully into memory and Azure Files allows files up to 4 TiB, so this
+        // bound keeps one oversized file from exhausting the heap. A listed file over it is skipped
+        // with a warning; a file named in `paths` is an error. At most one byte past it is read.
         if maxFileSizeInBytes <= 0 {
             return error ai:Error(string `'maxFileSizeInBytes' must be a positive number of bytes, ` +
                 string `but found ${maxFileSizeInBytes}`);
@@ -230,9 +227,9 @@ public isolated class TextDataLoader {
                 return [];
             }
             return error ai:Error(
-                string `Path '${directoryPath}' was not found in share '${share}'`, fileList);
+                string `Path '${displayPath(directoryPath)}' was not found in share '${share}'`, fileList);
         }
-        return error ai:Error(string `Failed to list files in '${directoryPath}' of share ` +
+        return error ai:Error(string `Failed to list files in '${displayPath(directoryPath)}' of share ` +
             string `'${share}': ${redactSecrets(fileList.message())}`, fileList);
     }
 
@@ -256,7 +253,7 @@ public isolated class TextDataLoader {
             return ();
         }
         if probe is files:ForbiddenError {
-            return error ai:Error(string `Not authorized to read '${directoryPath}' in share ` +
+            return error ai:Error(string `Not authorized to read '${displayPath(directoryPath)}' in share ` +
                 string `'${share}' (Azure returned ${probe.detail().errorCode}). The listing came ` +
                 string `back empty because the request was rejected, not because there are no ` +
                 string `files — check that the SAS or account key is valid, unexpired, and ` +
@@ -268,7 +265,10 @@ public isolated class TextDataLoader {
                 if tolerateMissing {
                     return ();
                 }
-                return error ai:Error(string `Path '${directoryPath}' does not exist in share ` +
+                if errorCode == SHARE_NOT_FOUND_CODE {
+                    return error ai:Error(string `Share '${share}' does not exist (Azure returned ${errorCode})`, probe);
+                }
+                return error ai:Error(string `Path '${displayPath(directoryPath)}' does not exist in share ` +
                     string `'${share}' (Azure returned ${errorCode})`, probe);
             }
             // `ResourceNotFound`, or a 404 whose code could not be read: the parent resolved,
@@ -276,12 +276,12 @@ public isolated class TextDataLoader {
             return ();
         }
         if probe is files:ServerError {
-            return error ai:Error(string `Could not confirm whether '${directoryPath}' in share ` +
+            return error ai:Error(string `Could not confirm whether '${displayPath(directoryPath)}' in share ` +
                 string `'${share}' is empty or unreadable: Azure returned HTTP ` +
                 string `${probe.detail().httpStatus} (${probe.detail().errorCode}). Treating an ` +
                 string `unverified empty listing as success would hide the failure`, probe);
         }
-        return error ai:Error(string `Could not confirm whether '${directoryPath}' in share ` +
+        return error ai:Error(string `Could not confirm whether '${displayPath(directoryPath)}' in share ` +
             string `'${share}' is empty or unreadable: ${redactSecrets(probe.message())}`, probe);
     }
 
@@ -303,7 +303,7 @@ public isolated class TextDataLoader {
             // `listFiles`, so a directory that is missing or unreadable has been reported.
             return [];
         }
-        return error ai:Error(string `Failed to list sub-directories in '${directoryPath}' of share ` +
+        return error ai:Error(string `Failed to list sub-directories in '${displayPath(directoryPath)}' of share ` +
             string `'${share}': ${redactSecrets(directoryList.message())}`, directoryList);
     }
 
