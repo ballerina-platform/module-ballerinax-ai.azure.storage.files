@@ -145,6 +145,8 @@ Unlike Azure Blob Storage's flat namespace, an Azure Files share is a real direc
 
 `paths` defaults to `["/"]`, so a `Source` with only a `share` loads the whole share; set `paths` to `[]` to load nothing.
 
+Write paths with their real names (`reports/Q1 report.pdf`, `docs/résumé.docx`), not percent-encoded: the loader encodes every path before sending it, so names with spaces, `#`, `%` or non-ASCII characters load like any other.
+
 ### Recursion
 
 By default a directory loads only the files **directly** inside it. Set `recursive: true` to include files in every sub-directory beneath it:

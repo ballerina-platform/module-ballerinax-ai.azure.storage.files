@@ -210,7 +210,7 @@ public isolated class TextDataLoader {
     // directory, otherwise it is an error (typo detection).
     private isolated function listFiles(string share, string directoryPath, boolean tolerateMissing)
             returns FileEntry[]|ai:Error {
-        string? directoryArg = directoryPath == "" ? () : directoryPath;
+        string? directoryArg = directoryPath == "" ? () : encodePath(directoryPath);
         files:FileList|files:Error fileList = self.fileClient->getFileList(share, directoryArg,
                 {maxresults: LISTING_PAGE_SIZE.toString()});
         if fileList is files:FileList {
@@ -249,7 +249,7 @@ public isolated class TextDataLoader {
     // and answers 403/5xx before either. Returns `()` when the directory genuinely is empty.
     private isolated function probeDirectory(string share, string directoryPath, boolean tolerateMissing)
             returns ai:Error? {
-        string? directoryArg = directoryPath == "" ? () : directoryPath;
+        string? directoryArg = directoryPath == "" ? () : encodePath(directoryPath);
         byte[]|files:Error probe = self.fileClient->getFileAsByteArray(share, EMPTINESS_PROBE_FILE, directoryArg);
         if probe is byte[] {
             // A file with the probe name actually exists, so the directory certainly does.
@@ -290,7 +290,7 @@ public isolated class TextDataLoader {
     // already listed; a genuine failure still surfaces).
     private isolated function listSubDirectories(string share, string directoryPath)
             returns string[]|ai:Error {
-        string? directoryArg = directoryPath == "" ? () : directoryPath;
+        string? directoryArg = directoryPath == "" ? () : encodePath(directoryPath);
         files:DirectoryList|files:Error directoryList = self.fileClient->getDirectoryList(share, directoryArg,
                 {maxresults: LISTING_PAGE_SIZE.toString()});
         if directoryList is files:DirectoryList {
@@ -335,14 +335,16 @@ public isolated class TextDataLoader {
     // tell a missing file from a transport failure.
     private isolated function downloadBounded(string share, string fileName, string? directoryPath)
             returns byte[]|files:Error {
-        byte[]|files:Error content = self.fileClient->getFileAsByteArray(share, fileName, directoryPath,
+        string encodedName = encodePath(fileName);
+        string? encodedDirectory = directoryPath is string ? encodePath(directoryPath) : ();
+        byte[]|files:Error content = self.fileClient->getFileAsByteArray(share, encodedName, encodedDirectory,
                 boundedRange(self.maxFileSizeInBytes));
         if content is files:Error && isInvalidRangeError(content) {
             // An empty file has no byte 0 for the range to start at, so Azure rejects the
             // request outright. It is the one file that has to be fetched unbounded — and the
             // only one for which that is free, because the rejection itself proves it holds
             // nothing.
-            return self.fileClient->getFileAsByteArray(share, fileName, directoryPath);
+            return self.fileClient->getFileAsByteArray(share, encodedName, encodedDirectory);
         }
         return content;
     }
@@ -375,6 +377,29 @@ isolated function splitPath(string path) returns [string, string] {
     }
     return [path.substring(0, lastSlash), path.substring(lastSlash + 1)];
 }
+
+// Percent-encodes a share-relative path for the request URL, keeping the `/` separators, e.g.
+// `names/Q1 report#2.txt` -> `names/Q1%20report%232.txt`. The connector puts names into the
+// URL as given, so an unencoded `#` cuts the request short (the SAS goes with it), a space
+// breaks Shared Key signing, and a non-ASCII name is not found. Only the
+// request is encoded; documents and messages keep the real name.
+isolated function encodePath(string path) returns string {
+    string encoded = "";
+    foreach byte b in path.toBytes() {
+        if isUnreservedPathByte(b) {
+            encoded += checkpanic string:fromCodePointInt(b);
+        } else {
+            string hex = b.toHexString().toUpperAscii();
+            encoded += hex.length() == 1 ? "%0" + hex : "%" + hex;
+        }
+    }
+    return encoded;
+}
+
+// RFC 3986 unreserved characters, plus `/` as the segment separator.
+isolated function isUnreservedPathByte(byte b) returns boolean =>
+    (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) || (b >= 0x30 && b <= 0x39)
+        || b == 0x2D || b == 0x2E || b == 0x5F || b == 0x7E || b == 0x2F;
 
 // Builds normalized `FileEntry` values from a connector `FileList`, recording the directory
 // each file was listed in. The connector's `File` field is a single-or-array union, so it
