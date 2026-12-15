@@ -27,6 +27,9 @@ public isolated class TextDataLoader {
 
     private final files:FileClient fileClient;
     private final readonly & Source[] sources;
+    // Every file is read fully into memory and Azure Files allows files up to 4 TiB, so this
+    // bound keeps one oversized file from exhausting the heap. A listed file over it is skipped
+    // with a warning; a file named in `paths` is an error. At most one byte past it is read.
     private final int maxFileSizeInBytes;
 
     # Initializes the Azure Files data loader.
@@ -43,9 +46,6 @@ public isolated class TextDataLoader {
         if sources.length() == 0 {
             return error ai:Error("At least one source must be provided to the Azure Files data loader");
         }
-        // Every file is read fully into memory and Azure Files allows files up to 4 TiB, so this
-        // bound keeps one oversized file from exhausting the heap. A listed file over it is skipped
-        // with a warning; a file named in `paths` is an error. At most one byte past it is read.
         if maxFileSizeInBytes <= 0 {
             return error ai:Error(string `'maxFileSizeInBytes' must be a positive number of bytes, ` +
                 string `but found ${maxFileSizeInBytes}`);
@@ -261,12 +261,15 @@ public isolated class TextDataLoader {
         }
         if probe is files:NotFoundError {
             string errorCode = probe.detail().errorCode;
-            if errorCode == PARENT_NOT_FOUND_CODE || errorCode == SHARE_NOT_FOUND_CODE {
+            // A missing share is never a "maybe it is a directory" case, so it is reported even
+            // while `loadPath` is probing.
+            if errorCode == SHARE_NOT_FOUND_CODE {
+                return error ai:Error(string `Share '${share}' does not exist ` +
+                    string `(Azure returned ${errorCode})`, probe);
+            }
+            if errorCode == PARENT_NOT_FOUND_CODE {
                 if tolerateMissing {
                     return ();
-                }
-                if errorCode == SHARE_NOT_FOUND_CODE {
-                    return error ai:Error(string `Share '${share}' does not exist (Azure returned ${errorCode})`, probe);
                 }
                 return error ai:Error(string `Path '${displayPath(directoryPath)}' does not exist in share ` +
                     string `'${share}' (Azure returned ${errorCode})`, probe);
@@ -315,7 +318,7 @@ public isolated class TextDataLoader {
                 entry.directoryPath == "" ? () : entry.directoryPath);
         if content is files:Error {
             return error ai:Error(string `Failed to download file '${entry.name}' from directory ` +
-                string `'${entry.directoryPath}' of share '${share}': ` +
+                string `'${displayPath(entry.directoryPath)}' of share '${share}': ` +
                 string `${redactSecrets(content.message())}`, content);
         }
         return content;
