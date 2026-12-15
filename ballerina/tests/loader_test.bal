@@ -64,6 +64,35 @@ isolated function testSplitPathAtRoot() {
     test:assertEquals(fileName, "design.md");
 }
 
+// ---- encodePath --------------------------------------------------------------
+
+@test:Config {}
+isolated function testEncodePathLeavesPlainPathsUnchanged() {
+    test:assertEquals(encodePath("reports/2026/q1.pdf"), "reports/2026/q1.pdf");
+    test:assertEquals(encodePath("v1.0/my-file_v2~draft.md"), "v1.0/my-file_v2~draft.md");
+    test:assertEquals(encodePath(""), "");
+}
+
+@test:Config {}
+isolated function testEncodePathEncodesReservedCharacters() {
+    test:assertEquals(encodePath("names/Q1 report.txt"), "names/Q1%20report.txt");
+    test:assertEquals(encodePath("a#b.txt"), "a%23b.txt");
+    test:assertEquals(encodePath("a?b&c=d+e%f.txt"), "a%3Fb%26c%3Dd%2Be%25f.txt");
+    // A literal `%20` is part of the name, so it is encoded rather than read as a space.
+    test:assertEquals(encodePath("report%20final.txt"), "report%2520final.txt");
+}
+
+@test:Config {}
+isolated function testEncodePathEncodesNonAsciiAsUtf8() {
+    test:assertEquals(encodePath("names/résumé.txt"), "names/r%C3%A9sum%C3%A9.txt");
+    test:assertEquals(encodePath("中文.md"), "%E4%B8%AD%E6%96%87.md");
+}
+
+@test:Config {}
+isolated function testEncodePathPadsControlBytes() {
+    test:assertEquals(encodePath("a\tb"), "a%09b");
+}
+
 // ---- toFileEntries (single-or-array + Content-Length) ------------------------
 
 @test:Config {}
