@@ -15,6 +15,7 @@
 // under the License.
 
 import ballerina/ai;
+import ballerina/lang.regexp;
 import ballerinax/azure_storage_service.files;
 
 // Constructs the Azure Files `FileClient` (directory/file listing + download) from the
@@ -22,13 +23,46 @@ import ballerinax/azure_storage_service.files;
 // The connector builds its client from the credential itself, so a construction failure can
 // echo the configured `accessKeyOrSAS` back in its message — hence the redaction.
 isolated function newFileClient(files:ConnectionConfig config) returns files:FileClient|ai:Error {
-    files:FileClient|error fileClient = new (config);
+    // The connector puts `accountName` straight into the endpoint host, so a value that is not an
+    // account name (e.g. the SAS token, with the two fields swapped) only fails later as a
+    // connection timeout. The value is not echoed: it may be a credential.
+    if !isValidAccountName(config.accountName) {
+        return error ai:Error("'accountName' is not a valid Azure Storage account name: it must be " +
+            "3 to 24 lowercase letters and digits");
+    }
+    if config.authorizationMethod == files:SAS && config.accessKeyOrSAS.includes("://") {
+        // A SAS URL pasted in place of the token would only fail later, as an unclear 403.
+        return error ai:Error("'accessKeyOrSAS' looks like a SAS URL: give only the SAS token, " +
+            "the part after the '?'");
+    }
+    // A spread copy rather than `clone()`, which returns a read-only config (such as a
+    // `configurable`) unchanged, so the assignment below would panic. This copy is always mutable.
+    files:ConnectionConfig connectionConfig = {...config};
+    if connectionConfig.authorizationMethod == files:SAS {
+        connectionConfig.accessKeyOrSAS = normalizeSasToken(connectionConfig.accessKeyOrSAS);
+    }
+    files:FileClient|error fileClient = new (connectionConfig);
     if fileClient is error {
         return error ai:Error(
             string `Failed to initialize the Azure Files client: ${redactSecrets(fileClient.message())}`,
             fileClient);
     }
     return fileClient;
+}
+
+// Azure's rule for storage account names, which are also the endpoint's host label.
+final regexp:RegExp ACCOUNT_NAME = re `[a-z0-9]{3,24}`;
+
+isolated function isValidAccountName(string accountName) returns boolean => ACCOUNT_NAME.isFullMatch(accountName);
+
+// The connector appends the SAS after its own `?` or `&`, so a token copied with its leading
+// `?` (as the Azure portal shows it) corrupts the query string. Listing calls then come back
+// looking empty, which reads as an empty share rather than a failure. Surrounding whitespace,
+// such as the trailing newline of a value read from a file or an environment variable, would
+// end up in the request the same way, and a SAS never contains whitespace.
+isolated function normalizeSasToken(string sas) returns string {
+    string token = sas.trim();
+    return token.startsWith("?") ? token.substring(1) : token;
 }
 
 // Reports whether a connector error denotes a missing resource (share, directory, or file).

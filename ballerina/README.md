@@ -29,7 +29,7 @@ Azure Files is accessed through the `ballerinax/azure_storage_service.files` con
 
 | Mechanism | `authorizationMethod` | `accessKeyOrSAS` holds | Best for |
 | --- | --- | --- | --- |
-| Shared Access Signature (SAS) | `files:SAS` | A SAS token (the query string, e.g. `sv=...&sig=...`) | Scoped, time-limited, pre-signed access without sharing an account key |
+| Shared Access Signature (SAS) | `files:SAS` | A SAS token (the query string, e.g. `sv=...&sig=...`, not the full SAS URL; a leading `?` is accepted) | Scoped, time-limited, pre-signed access without sharing an account key |
 | Shared Key (account access key) | `files:ACCESS_KEY` | One of the storage account's access keys | Full-account, server-to-server access; the connector signs each request with HMAC-SHA256 |
 
 > **Note:** Azure AD / Microsoft Entra ID (OAuth2) is **not** supported in this version, as the underlying connector authorizes with Shared Key and SAS only.
@@ -225,7 +225,7 @@ The connection configuration is the [`ballerinax/azure_storage_service.files`](h
 
 | Field | Type | Default | Description |
 | --- | --- | --- | --- |
-| `accountName` | `string` | — | The Azure Storage account name; used to build the file service endpoint |
+| `accountName` | `string` | — | The Azure Storage account name (3 to 24 lowercase letters and digits); used to build the file service endpoint |
 | `accessKeyOrSAS` | `string` | — | An account access key or a SAS token, interpreted per `authorizationMethod` |
 | `authorizationMethod` | `files:AuthorizationMethod` | — | `files:ACCESS_KEY` (Shared Key) or `files:SAS` |
 | `httpVersion` | `http:HttpVersion` | `http:HTTP_1_1` | HTTP version understood by the client |
