@@ -17,7 +17,7 @@ graalvmCompatible = true
 groupId = "io.ballerina.lib"
 artifactId = "ai.azure.storage.files-native"
 version = "1.0.0"
-path = "../native/build/libs/ai.azure.storage.files-native-1.0.0-SNAPSHOT.jar"
+path = "../native/build/libs/ai.azure.storage.files-native-1.0.0.jar"
 
 # Apache Tika core + PDF parser module (PDFBox) + Microsoft Office parser module (POI).
 # `TextExtractor` instantiates the concrete parser directly (`PDFParser`, `OOXMLParser` or
