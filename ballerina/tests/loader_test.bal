@@ -280,6 +280,24 @@ isolated function testCheckListingCompleteRejectsFullPage() {
     }
 }
 
+@test:Config {}
+isolated function testCheckListingCompleteNamesTheShareRoot() {
+    ai:Error? result = checkListingComplete(5000, "files", "", "documents");
+    if result is ai:Error {
+        test:assertTrue(result.message().includes("of '/' in share"), result.message());
+    } else {
+        test:assertFail("A full listing page must be reported, not truncated silently");
+    }
+}
+
+// ---- displayPath ---------------------------------------------------------------
+
+@test:Config {}
+isolated function testDisplayPathShowsTheShareRootAsSlash() {
+    test:assertEquals(displayPath(""), "/");
+    test:assertEquals(displayPath("reports/2026"), "reports/2026");
+}
+
 // ---- Azure error codes on connector errors -----------------------------------
 
 @test:Config {}

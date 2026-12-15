@@ -201,6 +201,9 @@ const int LISTING_PAGE_SIZE = 5000;
 // name no real file would carry, since the probe reads "not found" as the good outcome.
 const string EMPTINESS_PROBE_FILE = ".__ballerina_azure_files_existence_probe__";
 
+// How a share-relative directory path appears in messages: the share root (`""`) as `/`.
+isolated function displayPath(string directoryPath) returns string => directoryPath == "" ? "/" : directoryPath;
+
 // Fails when a listing came back exactly one page long, which means Azure had more entries to
 // give and this loader cannot ask for them.
 //
@@ -214,7 +217,7 @@ isolated function checkListingComplete(int entryCount, string kind, string direc
     if entryCount < LISTING_PAGE_SIZE {
         return ();
     }
-    return error ai:Error(string `Listing the ${kind} of '${directoryPath}' in share '${share}' ` +
+    return error ai:Error(string `Listing the ${kind} of '${displayPath(directoryPath)}' in share '${share}' ` +
         string `returned a full page of ${LISTING_PAGE_SIZE} entries, so Azure has more that ` +
         string `cannot be retrieved: the underlying connector does not surface the continuation ` +
         string `marker. Loading the truncated page would silently drop documents. Narrow the ` +
